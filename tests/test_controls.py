@@ -53,33 +53,32 @@ class Tests(unittest.TestCase):
             c.update({pincher:hand(.3),pointer:fingers(x)},1,now=start+i/fps)
         return c
 
-    def test_either_hand_swipes_left_and_coasts(self):
+    def test_either_hand_swipes_left_and_stops_immediately(self):
         for pincher,pointer in [('Left','Right'),('Right','Left')]:
             c=self.swipe(pincher=pincher,pointer=pointer)
             self.assertLess(c.yaw,0);self.assertLess(c.spin_speed,0)
             self.assertEqual(c.pitch,.12)
-            yaw,speed=c.yaw,abs(c.spin_speed)
-            c.update({},1,now=c.last_time+.1)
-            self.assertLess(c.yaw,yaw);self.assertLess(abs(c.spin_speed),speed)
-            c.update({},1,now=c.last_time+60)
+            yaw=c.yaw
+            c.update({'Left':hand(.3),'Right':fingers(.5)},1,now=c.last_time+.1)
+            self.assertEqual(c.yaw,yaw)
             self.assertEqual(c.spin_speed,0)
+            self.assertFalse(c.spinning)
 
-    def test_held_pose_spins_anywhere_in_frame(self):
+    def test_held_pose_stays_still_anywhere_in_frame(self):
         for x in [.15,.5,.85]:
             for yshift in [-.18,.25]:
                 c=self.summon();p=fingers(x);p[:,1]+=yshift
                 for i in range(31):
                     c.update({'Left':hand(.3),'Right':p},1,now=.2+i/30)
-                self.assertLess(c.yaw,-1)
-                self.assertAlmostEqual(c.spin_speed,-1.2)
+                self.assertAlmostEqual(c.yaw,0.0)
+                self.assertEqual(c.spin_speed,0.0)
 
     def test_brief_pose_dropout_is_bridged(self):
         c=self.summon();pose={'Left':hand(.3),'Right':fingers()}
-        c.update(pose,1,now=.2);speed=c.spin_speed
+        c.update(pose,1,now=.2)
         c.update({'Left':hand(.3)},1,now=.3)
-        self.assertEqual(c.spin_speed,speed)
-        c.update({'Left':hand(.3)},1,now=.5)
-        self.assertLess(abs(c.spin_speed),abs(speed))
+        self.assertEqual(c.spin_speed,0.0)
+        self.assertFalse(c.spinning)
 
     def test_rotation_speed_is_proportional_to_swipe(self):
         slow=self.swipe(duration=.8);fast=self.swipe(duration=.4)
@@ -122,13 +121,10 @@ class Tests(unittest.TestCase):
     def test_frame_rate_independence_and_reacquisition(self):
         a=self.swipe(fps=30);b=self.swipe(fps=60)
         self.assertAlmostEqual(a.spin_speed,b.spin_speed,delta=.02)
-        speed=abs(a.spin_speed)
         a.update({},1,now=a.last_time+.1)
+        self.assertEqual(a.spin_speed,0.0)
         a.update({'Left':hand(.3),'Right':fingers(.2)},1,now=a.last_time+.1)
-        self.assertLess(abs(a.spin_speed),speed)
-        held_speed=a.spin_speed
-        a.update({'Left':hand(.3),'Right':fingers(.2)},1,now=a.last_time+.1)
-        self.assertEqual(a.spin_speed,held_speed)
+        self.assertEqual(a.spin_speed,0.0)
 
     def test_only_sphere_changes_camera(self):
         renderer=Earth();c=Controls()
