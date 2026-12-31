@@ -1,6 +1,7 @@
 import unittest
 import numpy as np
-from controls import Controls, two_fingers_up
+from controls import Controls, index_finger_pointing, two_fingers_up
+from continents import continent_at, screen_to_geo
 from earth import Earth, compose
 
 def hand(x,y=.5,pinch=True):
@@ -137,6 +138,36 @@ class Tests(unittest.TestCase):
         self.assertEqual(c.yaw,original_yaw)
         self.assertEqual(c.pitch,original_pitch)
         self.assertEqual(c.spin_speed,0.0)
+
+
+    def test_index_only_pointing_pose(self):
+        p=fingers()
+        p[12,:2]=[.73,.54]
+        self.assertTrue(index_finger_pointing(p,1))
+        p[12,:2]=[.73,.23]
+        self.assertFalse(index_finger_pointing(p,1))
+
+    def test_pinching_one_hand_and_index_pointing_other_selects(self):
+        c=self.summon()
+        pointer=fingers()
+        pointer[12,:2]=[.73,.54]
+        c.update({'Left':hand(.3,pinch=False),'Right':pointer},1,now=.2)
+        c.update({'Left':hand(.3),'Right':pointer},1,now=.3)
+        self.assertIsNotNone(c.continent_click)
+        self.assertAlmostEqual(c.continent_click[0],pointer[8,0])
+        self.assertAlmostEqual(c.continent_click[1],pointer[8,1])
+        c.update({'Left':hand(.3),'Right':pointer},1,now=.4)
+        self.assertIsNone(c.continent_click)
+
+    def test_continent_hit_testing_and_screen_mapping(self):
+        self.assertEqual(continent_at(-100,40),"North America")
+        self.assertEqual(continent_at(20,0),"Africa")
+        self.assertEqual(continent_at(135,-25),"Oceania")
+        self.assertIsNone(continent_at(0,-55))
+        c=self.summon()
+        center=screen_to_geo(320,180,c,640,360)
+        self.assertIsNotNone(center)
+        self.assertIsNone(screen_to_geo(0,0,c,640,360))
 
     def test_only_sphere_changes_camera(self):
         renderer=Earth();c=Controls()
