@@ -3,8 +3,7 @@ import numpy as np
 
 SWIPE_GAIN = 4.0  # rad/s per image-height/second of fingertip motion.
 MAX_SPIN_SPEED = 9.0
-PITCH_GAIN = 3.5
-MAX_PITCH = np.pi / 2
+SWIPE_SMOOTHING = .4
 POSE_GRACE = .2  # Bridge brief landmark/pose dropouts.
 
 
@@ -49,10 +48,10 @@ class Controls:
         self.pinching = {}
         self.last_time = None
         self.spin_speed = 0.0
+        self.filtered_spin_speed = 0.0
         self.swipe_anchor = None
         self.last_pose_time = -float("inf")
         self.pose_pincher = None
-        self.pitch_anchor = None
 
     @property
     def spinning(self):
@@ -74,7 +73,6 @@ class Controls:
         self.last_pose_time = -float("inf")
         self.pose_pincher = None
         self.swipe_anchor = None
-        self.pitch_anchor = None
         a,b = active.values()
         distance = float(np.linalg.norm((a-b)*[aspect,1]))
         if not self.visible:
@@ -97,32 +95,25 @@ class Controls:
             self.last_pose_time = now
             self.pose_pincher = next(iter(active))
             points = np.asarray(hands[pointer])
-            x = float(points[[8,12],0].mean())*aspect
-            y = float(points[[8,12],1].mean())
+            x = float(points[[8,12],0].mean()) * aspect
             if self.swipe_anchor is not None and self.swipe_anchor[0] == pointer:
-                dx = x-self.swipe_anchor[1]
-                dy = y-self.swipe_anchor[2]
-                if 0 < dt <= .15 and abs(dx) < .15 and abs(dy) < .15:
-                    # Accept only clean horizontal OR vertical movement.
-                    # Diagonal movement intentionally has no effect.
-                    horizontal = abs(dx) > .002 and abs(dy) <= .002
-                    vertical = abs(dy) > .002 and abs(dx) <= .002
-                    if horizontal and abs(dx/dt) > .08:
-                        swipe_speed = float(np.clip(SWIPE_GAIN*(dx/dt),
-                                                    -MAX_SPIN_SPEED, MAX_SPIN_SPEED))
-                    elif vertical and abs(dy/dt) > .08:
-                        self.pitch = float(np.clip(
-                            self.pitch - PITCH_GAIN*dy,
-                            -MAX_PITCH, MAX_PITCH
-                        ))
-            self.swipe_anchor = (pointer,x,y)
+                dx = x - self.swipe_anchor[1]
+                if 0 < dt <= .15 and abs(dx) < .15 and abs(dx/dt) > .08:
+                    swipe_speed = float(np.clip(
+                        SWIPE_GAIN * (dx/dt), -MAX_SPIN_SPEED, MAX_SPIN_SPEED
+                    ))
+            self.swipe_anchor = (pointer, x)
         else:
             self.swipe_anchor = None
-        if self.visible:
-            if valid_pose and swipe_speed is not None:
-                # Rotate only while the two-finger pointer is actually moving.
-                self.spin_speed = swipe_speed
-                self.yaw += self.spin_speed*min(dt,.15)
-            else:
-                # No movement (or a lost gesture) means an immediate, precise stop.
-                self.spin_speed = 0.0
+
+        if self.visible and valid_pose and swipe_speed is not None:
+            # Smooth speed changes to reduce webcam landmark jitter, while
+            # stopping immediately when the pointer itself stops moving.
+            self.filtered_spin_speed += SWIPE_SMOOTHING * (
+                swipe_speed - self.filtered_spin_speed
+            )
+            self.spin_speed = self.filtered_spin_speed
+            self.yaw += self.spin_speed * min(dt, .15)
+        else:
+            self.spin_speed = 0.0
+            self.filtered_spin_speed = 0.0
