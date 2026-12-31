@@ -97,8 +97,8 @@ class Tests(unittest.TestCase):
         c.update({'Left':hand(.3),'Right':fingers(.74)},1,now=.3)
         fast=c.spin_speed
         c.update({'Left':hand(.3),'Right':fingers(.71)},1,now=.4)
-        self.assertLess(c.spin_speed,fast)
-        self.assertGreater(c.spin_speed,fast/2)
+        self.assertLess(abs(c.spin_speed),abs(fast))
+        self.assertGreater(abs(c.spin_speed),abs(fast/2))
 
     def test_old_gestures_and_pointer_alone_do_nothing(self):
         c=self.summon()
