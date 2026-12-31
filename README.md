@@ -7,7 +7,7 @@ Control a textured Earth over your webcam using hand gestures. Built with Python
 Requires Python 3.12.
 
 ```sh
-git clone https://github.com/chrisoh-zip/3d-globe.git
+git clone https://github.com/brunda615/3D--Earth.git
 cd 3d-globe
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
@@ -22,7 +22,7 @@ The hand-tracking model downloads on first launch. Allow camera access for your 
 - Keep both hands pinched to move and resize it.
 - Hold one pinch and raise the other hand's index and middle fingers to spin left. Swipe left to set the speed; holding the pose sustains it.
 - To select a continent, pinch thumb and index finger on one hand and point at the globe with the other hand's index finger. The selected continent is highlighted and its name appears in a panel. Thin white continent outlines remain visible on the globe.
-- Release the pose to let Earth slow down. Pinch both hands to catch it.
+- Release the rotation pose to stop Earth immediately. Pinch both hands to move or resize it.
 - **R** resets, **F** toggles fullscreen, and **Q / Escape** quits.
 
 The webcam stays visible behind Earth. Hand skeletons and pinch rings show tracking; Earth can cover your hands because there is no depth occlusion.
