@@ -5,6 +5,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from controls import Controls
+from continents import continent_at, draw_borders, highlight_continent, screen_to_geo
 from tracking import (
     create_landmarker, ensure_model, open_camera, read_camera,
     track_hands, draw_skeletons, draw_pinches,
@@ -18,6 +19,14 @@ class Earth:
         self.texture=cv2.imread(str(ROOT/'assets/earth.jpg'))
         if self.texture is None:
             raise RuntimeError('Missing assets/earth.jpg. Restore the Earth texture.')
+        self.base_texture = draw_borders(self.texture.copy())
+        self.texture = self.base_texture.copy()
+        self.selected_continent = None
+
+    def select_continent(self, name):
+        self.selected_continent = name
+        self.texture = (highlight_continent(self.base_texture, name)
+                        if name else self.base_texture.copy())
         # Fixed-resolution geometry keeps rendering cost independent of zoom.
         axis=np.linspace(-1,1,640,dtype=np.float32)
         x,y=np.meshgrid(axis,axis)
@@ -62,12 +71,33 @@ def draw_hands(frame, hands, pinching):
     draw_pinches(frame, hands, pinching)
 
 
+def draw_continent_panel(frame, name):
+    if not name:
+        return
+    height, width = frame.shape[:2]
+    panel_w, panel_h = min(330, width - 32), 112
+    x, y = width - panel_w - 22, 22
+    overlay = frame.copy()
+    cv2.rectangle(overlay, (x, y), (x + panel_w, y + panel_h),
+                  (18, 27, 38), -1, cv2.LINE_AA)
+    cv2.addWeighted(overlay, .78, frame, .22, 0, frame)
+    cv2.rectangle(frame, (x, y), (x + panel_w, y + panel_h),
+                  (170, 190, 205), 1, cv2.LINE_AA)
+    cv2.putText(frame, 'CONTINENT SELECTED', (x + 18, y + 30),
+                cv2.FONT_HERSHEY_SIMPLEX, .48, (165, 190, 205), 1, cv2.LINE_AA)
+    cv2.putText(frame, name.upper(), (x + 18, y + 72),
+                cv2.FONT_HERSHEY_SIMPLEX, .85, (245, 248, 250), 2, cv2.LINE_AA)
+    cv2.putText(frame, 'COUNTRIES COMING NEXT', (x + 18, y + 94),
+                cv2.FONT_HERSHEY_SIMPLEX, .34, (145, 165, 180), 1, cv2.LINE_AA)
+
+
 def compose(renderer,control,background,hands=None):
     frame=(renderer.render(background,control.yaw,control.pitch,control.center,control.diameter)
            if control.visible else background.copy())
     # Tracking stays visible even where the globe overlaps a hand.
     if hands:
         draw_hands(frame,hands,control.pinching)
+    draw_continent_panel(frame, renderer.selected_continent)
     return frame
 
 
@@ -95,6 +125,7 @@ def main():
         cv2.resizeWindow('Earth', 1280, 720)
         print('Join both pinches, then pull apart to create Earth. Two pinches: move/resize.')
         print('Pinch + two fingers: move horizontally to rotate the Earth. Keep the movement horizontal.')
+        print('Select a continent: pinch thumb + index on one hand and point with the other hand\'s index finger.')
         print('R: reset. Q / Escape: quit. F: fullscreen.')
         stamp = 0
         fullscreen = False
@@ -104,6 +135,11 @@ def main():
             stamp = max(stamp + 1, int(time.perf_counter() * 1000))
             hands = track_hands(landmarker, preview, stamp)
             control.update(hands, width / height)
+            if control.continent_click is not None:
+                px, py = control.continent_click
+                geo = screen_to_geo(px * width, py * height, control, width, height)
+                if geo is not None:
+                    renderer.select_continent(continent_at(*geo))
             frame = compose(renderer, control, preview, hands)
             cv2.imshow('Earth', frame)
             key = cv2.waitKey(1) & 255
