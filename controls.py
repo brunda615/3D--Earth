@@ -7,6 +7,7 @@ SWIPE_GAIN = 4.0  # rad/s per image-height/second of fingertip motion.
 MAX_SPIN_SPEED = 9.0
 DEFAULT_SPIN_SPEED = -1.2
 POSE_GRACE = .2  # Bridge brief landmark/pose dropouts.
+SPIN_RESPONSE = 20.0  # Higher values make direction/speed changes respond faster.
 
 
 def palm_size(points):
@@ -56,7 +57,7 @@ class Controls:
 
     @property
     def spinning(self):
-        return self.spin_speed < 0
+        return abs(self.spin_speed) > .001
 
     def update(self, hands, aspect=16/9, now=None):
         now = time.perf_counter() if now is None else now
@@ -95,8 +96,9 @@ class Controls:
         stop_time = np.log1p(speed/offset)/SPIN_DRAG
         elapsed = min(dt, stop_time)
         decay = np.exp(-SPIN_DRAG*elapsed)
-        self.yaw -= (speed+offset)*(1-decay)/SPIN_DRAG-offset*elapsed
-        self.spin_speed = 0.0 if dt >= stop_time else -((speed+offset)*decay-offset)
+        direction = 1.0 if self.spin_speed > 0 else -1.0
+        self.yaw += direction*((speed+offset)*(1-decay)/SPIN_DRAG-offset*elapsed)
+        self.spin_speed = 0.0 if dt >= stop_time else direction*((speed+offset)*decay-offset)
 
     def _update_spin(self, hands, active, aspect, now, dt):
         pointer = next((label for label,p in hands.items()
@@ -109,10 +111,11 @@ class Controls:
             x = float(np.asarray(hands[pointer])[[8,12],0].mean())*aspect
             if self.swipe_anchor is not None and self.swipe_anchor[0] == pointer:
                 dx = x-self.swipe_anchor[1]
-                if 0 < dt <= .15 and -.15 < dx < 0:
+                if 0 < dt <= .15 and abs(dx) < .15:
                     velocity = dx/dt
-                    if velocity < -.08:
-                        swipe_speed = max(-MAX_SPIN_SPEED, SWIPE_GAIN*velocity)
+                    if abs(velocity) > .08:
+                        swipe_speed = float(np.clip(SWIPE_GAIN*velocity,
+                                                    -MAX_SPIN_SPEED, MAX_SPIN_SPEED))
             self.swipe_anchor = (pointer,x)
         else:
             self.swipe_anchor = None
@@ -121,7 +124,9 @@ class Controls:
                                      and now-self.last_pose_time <= POSE_GRACE)
             if sustain:
                 if swipe_speed is not None:
-                    self.spin_speed = swipe_speed
+                    # Smoothly blend toward the swipe's signed target speed.
+                    alpha = 1.0 - np.exp(-SPIN_RESPONSE * min(dt, .15))
+                    self.spin_speed += (swipe_speed-self.spin_speed)*alpha
                 elif abs(self.spin_speed) < .08:
                     self.spin_speed = DEFAULT_SPIN_SPEED
                 self.yaw += self.spin_speed*min(dt,.15)
