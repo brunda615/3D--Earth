@@ -1,11 +1,8 @@
 import time
 import numpy as np
 
-SPIN_DRAG =.45
-SPIN_FRICTION = .18
 SWIPE_GAIN = 4.0  # rad/s per image-height/second of fingertip motion.
 MAX_SPIN_SPEED = 9.0
-DEFAULT_SPIN_SPEED = -1.2
 POSE_GRACE = .2  # Bridge brief landmark/pose dropouts.
 
 
@@ -87,18 +84,6 @@ class Controls:
             self.center += ((a+b)/2-self.center)*.35
             self.diameter += (distance*.85-self.diameter)*.35
 
-    def coast(self, dt):
-        speed = abs(self.spin_speed)
-        if speed == 0 or dt <= 0:
-            return
-        offset = SPIN_FRICTION/SPIN_DRAG
-        stop_time = np.log1p(speed/offset)/SPIN_DRAG
-        elapsed = min(dt, stop_time)
-        decay = np.exp(-SPIN_DRAG*elapsed)
-        direction = 1.0 if self.spin_speed > 0 else -1.0
-        self.yaw += direction*((speed+offset)*(1-decay)/SPIN_DRAG-offset*elapsed)
-        self.spin_speed = 0.0 if dt >= stop_time else direction*((speed+offset)*decay-offset)
-
     def _update_spin(self, hands, active, aspect, now, dt):
         pointer = next((label for label,p in hands.items()
                         if label not in active and two_fingers_up(p,aspect)),None)
@@ -119,13 +104,10 @@ class Controls:
         else:
             self.swipe_anchor = None
         if self.visible:
-            sustain = valid_pose or (len(active) == 1 and self.pose_pincher in active
-                                     and now-self.last_pose_time <= POSE_GRACE)
-            if sustain:
-                if swipe_speed is not None:
-                    self.spin_speed = swipe_speed
-                elif abs(self.spin_speed) < .08:
-                    self.spin_speed = DEFAULT_SPIN_SPEED
+            if valid_pose and swipe_speed is not None:
+                # Rotate only while the two-finger pointer is actually moving.
+                self.spin_speed = swipe_speed
                 self.yaw += self.spin_speed*min(dt,.15)
             else:
-                self.coast(dt)
+                # No movement (or a lost gesture) means an immediate, precise stop.
+                self.spin_speed = 0.0
