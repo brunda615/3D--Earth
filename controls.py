@@ -7,7 +7,6 @@ SWIPE_GAIN = 4.0  # rad/s per image-height/second of fingertip motion.
 MAX_SPIN_SPEED = 9.0
 DEFAULT_SPIN_SPEED = -1.2
 POSE_GRACE = .2  # Bridge brief landmark/pose dropouts.
-SPIN_RESPONSE = 20.0  # Higher values make direction/speed changes respond faster.
 
 
 def palm_size(points):
@@ -124,9 +123,7 @@ class Controls:
                                      and now-self.last_pose_time <= POSE_GRACE)
             if sustain:
                 if swipe_speed is not None:
-                    # Smoothly blend toward the swipe's signed target speed.
-                    alpha = 1.0 - np.exp(-SPIN_RESPONSE * min(dt, .15))
-                    self.spin_speed += (swipe_speed-self.spin_speed)*alpha
+                    self.spin_speed = swipe_speed
                 elif abs(self.spin_speed) < .08:
                     self.spin_speed = DEFAULT_SPIN_SPEED
                 self.yaw += self.spin_speed*min(dt,.15)
