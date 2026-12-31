@@ -3,6 +3,8 @@ import numpy as np
 
 SWIPE_GAIN = 4.0  # rad/s per image-height/second of fingertip motion.
 MAX_SPIN_SPEED = 9.0
+PITCH_GAIN = 3.5
+MAX_PITCH = np.pi / 2
 POSE_GRACE = .2  # Bridge brief landmark/pose dropouts.
 
 
@@ -50,6 +52,7 @@ class Controls:
         self.swipe_anchor = None
         self.last_pose_time = -float("inf")
         self.pose_pincher = None
+        self.pitch_anchor = None
 
     @property
     def spinning(self):
@@ -71,6 +74,7 @@ class Controls:
         self.last_pose_time = -float("inf")
         self.pose_pincher = None
         self.swipe_anchor = None
+        self.pitch_anchor = None
         a,b = active.values()
         distance = float(np.linalg.norm((a-b)*[aspect,1]))
         if not self.visible:
@@ -92,15 +96,26 @@ class Controls:
         if valid_pose:
             self.last_pose_time = now
             self.pose_pincher = next(iter(active))
-            x = float(np.asarray(hands[pointer])[[8,12],0].mean())*aspect
+            points = np.asarray(hands[pointer])
+            x = float(points[[8,12],0].mean())*aspect
+            y = float(points[[8,12],1].mean())
             if self.swipe_anchor is not None and self.swipe_anchor[0] == pointer:
                 dx = x-self.swipe_anchor[1]
-                if 0 < dt <= .15 and abs(dx) < .15:
-                    velocity = dx/dt
-                    if abs(velocity) > .08:
-                        swipe_speed = float(np.clip(SWIPE_GAIN*velocity,
+                dy = y-self.swipe_anchor[2]
+                if 0 < dt <= .15 and abs(dx) < .15 and abs(dy) < .15:
+                    # Accept only clean horizontal OR vertical movement.
+                    # Diagonal movement intentionally has no effect.
+                    horizontal = abs(dx) > .002 and abs(dy) <= .002
+                    vertical = abs(dy) > .002 and abs(dx) <= .002
+                    if horizontal and abs(dx/dt) > .08:
+                        swipe_speed = float(np.clip(SWIPE_GAIN*(dx/dt),
                                                     -MAX_SPIN_SPEED, MAX_SPIN_SPEED))
-            self.swipe_anchor = (pointer,x)
+                    elif vertical and abs(dy/dt) > .08:
+                        self.pitch = float(np.clip(
+                            self.pitch - PITCH_GAIN*dy,
+                            -MAX_PITCH, MAX_PITCH
+                        ))
+            self.swipe_anchor = (pointer,x,y)
         else:
             self.swipe_anchor = None
         if self.visible:
