@@ -34,6 +34,20 @@ def two_fingers_up(points, aspect):
     )
 
 
+def index_finger_pointing(points, aspect):
+    p = np.asarray(points)[:, :2] * [aspect, 1]
+    palm = palm_size(p)
+    index_extended = (
+        np.linalg.norm(p[8] - p[0]) > 1.08 * np.linalg.norm(p[6] - p[0])
+        and p[8, 1] < p[6, 1] - .03 * palm
+    )
+    other_fingers_folded = all(
+        np.linalg.norm(p[tip] - p[0]) < 1.12 * np.linalg.norm(p[joint] - p[0])
+        for tip, joint in ((12, 10), (16, 14), (20, 18))
+    )
+    return index_extended and other_fingers_folded
+
+
 class Controls:
     def __init__(self):
         self.reset()
@@ -51,6 +65,8 @@ class Controls:
         self.swipe_anchor = None
         self.last_pose_time = -float("inf")
         self.pose_pincher = None
+        self.continent_click = None
+        self.selected_continent = None
 
     @property
     def spinning(self):
@@ -60,7 +76,16 @@ class Controls:
         now = time.perf_counter() if now is None else now
         dt = 0.0 if self.last_time is None else max(0.0, now-self.last_time)
         self.last_time = now
+        previous_pinching = self.pinching.copy()
         active, self.pinching = detect_pinches(hands, aspect, self.pinching)
+        self.continent_click = None
+        if self.visible and len(active) == 1:
+            pincher = next(iter(active))
+            pointer = next((label for label, points in hands.items()
+                            if label != pincher and index_finger_pointing(points, aspect)), None)
+            if pointer is not None and self.pinching.get(pincher, False) and not previous_pinching.get(pincher, False):
+                point = np.asarray(hands[pointer])[8, :2]
+                self.continent_click = (float(point[0]), float(point[1]))
         if len(active) == 2:
             self._update_globe(active, aspect)
             return
