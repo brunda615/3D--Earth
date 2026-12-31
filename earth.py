@@ -22,11 +22,6 @@ class Earth:
         self.base_texture = draw_borders(self.texture.copy())
         self.texture = self.base_texture.copy()
         self.selected_continent = None
-
-    def select_continent(self, name):
-        self.selected_continent = name
-        self.texture = (highlight_continent(self.base_texture, name)
-                        if name else self.base_texture.copy())
         # Fixed-resolution geometry keeps rendering cost independent of zoom.
         axis=np.linspace(-1,1,640,dtype=np.float32)
         x,y=np.meshgrid(axis,axis)
@@ -38,6 +33,11 @@ class Earth:
         light/=np.linalg.norm(light)
         self.shade=(.12+.88*np.clip(self.normals@light,0,1))[...,None]
         self.rim=((1-z)**3)[...,None]
+
+    def select_continent(self, name):
+        self.selected_continent = name
+        self.texture = (highlight_continent(self.base_texture, name)
+                        if name else self.base_texture.copy())
 
     def render(self,background,yaw,pitch,center,diameter):
         height,width = background.shape[:2]
