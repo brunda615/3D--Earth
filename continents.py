@@ -101,3 +101,26 @@ def screen_to_geo(x, y, control, frame_width, frame_height):
     lon = np.degrees(np.arctan2(normal[0], normal[2]))
     lat = np.degrees(np.arcsin(np.clip(normal[1], -1.0, 1.0)))
     return lon, lat
+
+
+def highlight_continent(texture, name):
+    """Return a subtly tinted texture for the selected continent."""
+    result = texture.copy()
+    polygon = CONTINENTS.get(name)
+    if polygon is None:
+        return result
+    height, width = result.shape[:2]
+    points = np.asarray([
+        [round((lon / 360.0 + 0.5) * (width - 1)),
+         round((0.5 - lat / 180.0) * (height - 1))]
+        for lon, lat in polygon
+    ], dtype=np.int32)
+    mask = np.zeros((height, width), dtype=np.uint8)
+    cv2.fillPoly(mask, [points], 255)
+    tint = np.zeros_like(result)
+    tint[:] = (48, 94, 112)
+    alpha = (mask.astype(np.float32) / 255.0 * 0.20)[..., None]
+    result = (result.astype(np.float32) * (1 - alpha)
+              + tint.astype(np.float32) * alpha).astype(np.uint8)
+    draw_borders(result)
+    return result
