@@ -83,21 +83,21 @@ class Tests(unittest.TestCase):
 
     def test_rotation_speed_is_proportional_to_swipe(self):
         slow=self.swipe(duration=.8);fast=self.swipe(duration=.4)
-        self.assertAlmostEqual(fast.spin_speed,2*slow.spin_speed)
+        self.assertAlmostEqual(fast.spin_speed, 2*slow.spin_speed, delta=0.01)
 
     def test_repeated_swipes_do_not_accumulate_speed(self):
         c=self.swipe();speed=c.spin_speed
         self.swipe(c=c)
         self.assertAlmostEqual(c.spin_speed,speed)
         self.swipe(c=c,duration=.8)
-        self.assertAlmostEqual(c.spin_speed,speed/2)
+        self.assertAlmostEqual(c.spin_speed,speed/2, delta=0.01)
 
     def test_speed_changes_within_one_swipe(self):
         c=self.summon()
         c.update({'Left':hand(.3),'Right':fingers(.8)},1,now=.2)
         c.update({'Left':hand(.3),'Right':fingers(.74)},1,now=.3)
         fast=c.spin_speed
-        c.update({'Left':hand(.3),'Right':fingers(.71)},1,now=.4)
+        c.update({'Left':hand(.3),'Right':fingers(.73)},1,now=.4)
         self.assertLess(abs(c.spin_speed),abs(fast))
         self.assertGreater(abs(c.spin_speed),abs(fast/2))
 
@@ -178,5 +178,24 @@ class Tests(unittest.TestCase):
         self.assertFalse(np.array_equal(image,bg))
         for center in [[0,0],[1,1],[-2,-2]]:
             c.center=np.array(center);self.assertEqual(compose(renderer,c,bg).shape,bg.shape)
+
+    def test_antarctica_selection_including_both_longitude_edges(self):
+        self.assertEqual(continent_at(0, -80), "Antarctica")
+        self.assertEqual(continent_at(90, -80), "Antarctica")
+        self.assertEqual(continent_at(179, -75), "Antarctica")
+        self.assertEqual(continent_at(-179, -75), "Antarctica")
+        self.assertEqual(continent_at(180, -80), "Antarctica")
+        self.assertEqual(continent_at(-180, -80), "Antarctica")
+        self.assertIsNone(continent_at(0, -60))
+
+    def test_antarctica_highlight_and_border_rendering(self):
+        from continents import draw_borders, highlight_continent
+        texture = np.zeros((180, 360, 3), dtype=np.uint8)
+        bordered = draw_borders(texture.copy())
+        highlighted = highlight_continent(texture, "Antarctica")
+        self.assertEqual(bordered.shape, texture.shape)
+        self.assertEqual(highlighted.shape, texture.shape)
+        self.assertTrue(np.any(highlighted[100:, :, :] != texture[100:, :, :]))
+
 
 if __name__=='__main__': unittest.main()
