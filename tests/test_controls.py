@@ -126,6 +126,36 @@ class Tests(unittest.TestCase):
         a.update({'Left':hand(.3),'Right':fingers(.2)},1,now=a.last_time+.1)
         self.assertEqual(a.spin_speed,0.0)
 
+    def test_vertical_finger_movement_changes_pitch_only(self):
+        c=self.summon()
+        pose={'Left':hand(.3),'Right':fingers(.7)}
+        c.update(pose,1,now=.2)
+        original_yaw,original_pitch=c.yaw,c.pitch
+        moved=fingers(.7);moved[:,1]-=.08
+        c.update({'Left':hand(.3),'Right':moved},1,now=.3)
+        self.assertEqual(c.yaw,original_yaw)
+        self.assertLess(c.pitch,original_pitch)
+        moved[:,1]+=.16
+        previous=c.pitch
+        c.update({'Left':hand(.3),'Right':moved},1,now=.4)
+        self.assertGreater(c.pitch,previous)
+
+    def test_diagonal_finger_movement_is_ignored(self):
+        c=self.summon()
+        c.update({'Left':hand(.3),'Right':fingers(.7)},1,now=.2)
+        yaw,pitch=c.yaw,c.pitch
+        moved=fingers(.72);moved[:,1]-=.02
+        c.update({'Left':hand(.3),'Right':moved},1,now=.3)
+        self.assertEqual(c.yaw,yaw)
+        self.assertEqual(c.pitch,pitch)
+
+    def test_realign_restores_original_orientation_without_hiding_globe(self):
+        c=self.summon();c.yaw=2.0;c.pitch=-.8
+        c.realign()
+        self.assertEqual(c.yaw,0.0)
+        self.assertAlmostEqual(c.pitch,.12)
+        self.assertTrue(c.visible)
+
     def test_only_sphere_changes_camera(self):
         renderer=Earth();c=Controls()
         bg=np.random.default_rng(1).integers(0,256,(360,640,3),dtype=np.uint8)
