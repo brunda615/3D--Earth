@@ -38,6 +38,8 @@ CONTINENTS = {
         (112, -11), (130, -10), (145, -15), (154, -27), (150, -39),
         (137, -44), (122, -36), (114, -25), (112, -11),
     ],
+    # The first sequence is the Antarctic coastline, running west-to-east.
+    # The lower edge of the polygon closes the filled area at the South Pole.
     "Antarctica": [
         (-180, -68), (-140, -72), (-100, -70), (-60, -74), (-20, -69),
         (20, -72), (60, -68), (100, -72), (140, -68), (180, -72),
@@ -47,11 +49,12 @@ CONTINENTS = {
 
 
 def point_in_polygon(lon, lat, polygon):
+    """Return whether a geographic point is inside a polygon."""
     inside = False
     j = len(polygon) - 1
     for i, (xi, yi) in enumerate(polygon):
         xj, yj = polygon[j]
-        if ((yi > lat) != (yj > lat)):
+        if (yi > lat) != (yj > lat):
             crossing = (xj - xi) * (lat - yi) / ((yj - yi) or 1e-12) + xi
             if lon < crossing:
                 inside = not inside
@@ -59,23 +62,56 @@ def point_in_polygon(lon, lat, polygon):
     return inside
 
 
+def _normalise_longitude(lon):
+    """Map longitude to [-180, 180], using one canonical value at the seam."""
+    return ((float(lon) + 180.0) % 360.0) - 180.0
+
+
 def continent_at(lon, lat):
+    """Return the continent under a geographic coordinate, if any."""
+    if lon is None or lat is None:
+        return None
+    lon = _normalise_longitude(lon)
+    lat = float(lat)
+    if not -90.0 <= lat <= 90.0:
+        return None
+
+    # Antarctica surrounds the South Pole; normalising longitude makes
+    # +180 and -180 resolve to the same point at the map seam.
+    if lat <= -68.0 and point_in_polygon(lon, lat, CONTINENTS["Antarctica"]):
+        return "Antarctica"
+
     for name, polygon in CONTINENTS.items():
+        if name == "Antarctica":
+            continue
         if point_in_polygon(lon, lat, polygon):
             return name
     return None
 
 
+def _geo_to_pixel(lon, lat, width, height):
+    x = int(round((lon / 360.0 + 0.5) * (width - 1)))
+    y = int(round((0.5 - lat / 180.0) * (height - 1)))
+    return [x, y]
+
+
 def draw_borders(texture):
+    """Draw continent borders without Antarctica's artificial pole closure."""
     height, width = texture.shape[:2]
-    for polygon in CONTINENTS.values():
-        points = []
-        for lon, lat in polygon:
-            x = int(round((lon / 360.0 + 0.5) * (width - 1)))
-            y = int(round((0.5 - lat / 180.0) * (height - 1)))
-            points.append([x, y])
-        cv2.polylines(texture, [np.asarray(points, np.int32)], True,
-                      (238, 242, 246), 1, cv2.LINE_AA)
+    for name, polygon in CONTINENTS.items():
+        if name == "Antarctica":
+            coast = np.asarray(
+                [_geo_to_pixel(lon, lat, width, height) for lon, lat in polygon[:10]],
+                dtype=np.int32,
+            )
+            cv2.polylines(texture, [coast], False, (238, 242, 246), 1, cv2.LINE_AA)
+            continue
+
+        points = np.asarray(
+            [_geo_to_pixel(lon, lat, width, height) for lon, lat in polygon],
+            dtype=np.int32,
+        )
+        cv2.polylines(texture, [points], True, (238, 242, 246), 1, cv2.LINE_AA)
     return texture
 
 
@@ -109,14 +145,15 @@ def highlight_continent(texture, name):
     polygon = CONTINENTS.get(name)
     if polygon is None:
         return result
+
     height, width = result.shape[:2]
-    points = np.asarray([
-        [round((lon / 360.0 + 0.5) * (width - 1)),
-         round((0.5 - lat / 180.0) * (height - 1))]
-        for lon, lat in polygon
-    ], dtype=np.int32)
+    points = np.asarray(
+        [_geo_to_pixel(lon, lat, width, height) for lon, lat in polygon],
+        dtype=np.int32,
+    )
     mask = np.zeros((height, width), dtype=np.uint8)
     cv2.fillPoly(mask, [points], 255)
+
     tint = np.zeros_like(result)
     tint[:] = (48, 94, 112)
     alpha = (mask.astype(np.float32) / 255.0 * 0.20)[..., None]
