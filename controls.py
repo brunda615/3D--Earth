@@ -4,7 +4,6 @@ import numpy as np
 SWIPE_GAIN = 4.0  # rad/s per image-height/second of fingertip motion.
 MAX_SPIN_SPEED = 9.0
 SWIPE_SMOOTHING = .4
-POSE_GRACE = .2  # Bridge brief landmark/pose dropouts.
 
 
 def palm_size(points):
@@ -70,6 +69,7 @@ class Controls:
 
     def _update_globe(self, active, aspect):
         self.spin_speed = 0.0
+        self.filtered_spin_speed = 0.0
         self.last_pose_time = -float("inf")
         self.pose_pincher = None
         self.swipe_anchor = None
