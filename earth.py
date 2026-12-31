@@ -72,21 +72,6 @@ def compose(renderer,control,background,hands=None):
 
 
 
-def draw_realign_button(frame, control):
-    if not control.visible:
-        return None
-    height, width = frame.shape[:2]
-    x1, x2 = width - 190, width - 20
-    y1, y2 = height // 2 - 26, height // 2 + 26
-    cv2.rectangle(frame, (x1, y1), (x2, y2), (28, 35, 48), -1)
-    cv2.rectangle(frame, (x1, y1), (x2, y2), (210, 220, 235), 2)
-    text = 'REALIGN EARTH'
-    scale, thickness = .55, 1
-    size = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, thickness)[0]
-    cv2.putText(frame, text, (x1 + (x2-x1-size[0])//2, y1 + (y2-y1+size[1])//2),
-                cv2.FONT_HERSHEY_SIMPLEX, scale, (245, 248, 255), thickness, cv2.LINE_AA)
-    return (x1, y1, x2, y2)
-
 def main():
     parser = argparse.ArgumentParser(description='Hand-controlled 3D Earth')
     parser.add_argument('--camera', type=int, default=0)
@@ -108,17 +93,8 @@ def main():
         camera = open_camera(args.camera)
         cv2.namedWindow('Earth', cv2.WINDOW_NORMAL)
         cv2.resizeWindow('Earth', 1280, 720)
-        button_bounds = [None]
-        def on_mouse(event, x, y, flags, userdata):
-            bounds = button_bounds[0]
-            if event == cv2.EVENT_LBUTTONDOWN and bounds is not None:
-                x1, y1, x2, y2 = bounds
-                if x1 <= x <= x2 and y1 <= y <= y2:
-                    control.realign()
-        cv2.setMouseCallback('Earth', on_mouse)
         print('Join both pinches, then pull apart to create Earth. Two pinches: move/resize.')
-        print('Pinch + two fingers: move horizontally to rotate; vertically to tilt. Diagonal movement is ignored.')
-        print('Click REALIGN EARTH on the right to restore the original alignment.')
+        print('Pinch + two fingers: move horizontally to rotate the Earth. Keep the movement horizontal.')
         print('R: reset. Q / Escape: quit. F: fullscreen.')
         stamp = 0
         fullscreen = False
@@ -129,7 +105,6 @@ def main():
             hands = track_hands(landmarker, preview, stamp)
             control.update(hands, width / height)
             frame = compose(renderer, control, preview, hands)
-            button_bounds[0] = draw_realign_button(frame, control)
             cv2.imshow('Earth', frame)
             key = cv2.waitKey(1) & 255
             if key in (27, ord('q'), ord('Q')):
